@@ -41,11 +41,6 @@ def _mat(x: Union[Matrix, np.ndarray], *, name: str = "matrix") -> np.ndarray:
     return arr
 
 
-# ---------------------------------------------------------------------------
-# Vector operations
-# ---------------------------------------------------------------------------
-
-
 def add(
     a: Union[Vector, np.ndarray],
     b: Union[Vector, np.ndarray],
@@ -173,11 +168,6 @@ def remove_projection(
     return vv - proj
 
 
-# ---------------------------------------------------------------------------
-# Matrix operations
-# ---------------------------------------------------------------------------
-
-
 def transpose(m: Union[Matrix, np.ndarray]) -> np.ndarray:
     arr = _mat(m, name="m")
     return arr.T.copy()
@@ -207,8 +197,21 @@ def covariance(
     rowvar: bool = True,
     bias: bool = False,
 ) -> np.ndarray:
-    """Sample (or population if bias) covariance matrix via np.cov semantics."""
+    """Sample (or population if bias) covariance matrix.
+
+    Degenerate sample counts:
+    - 0 observations: raises RepresentationError
+    - 1 observation with bias=False (sample cov): returns zeros of the right shape
+      (undefined sample covariance; explicit zero rather than NaN)
+    - otherwise: np.cov semantics
+    """
     X = _mat(m, name="m")
+    n_obs = X.shape[0] if rowvar else X.shape[1]
+    n_feat = X.shape[1] if rowvar else X.shape[0]
+    if n_obs == 0:
+        raise RepresentationError("covariance requires at least one observation")
+    if n_obs == 1 and not bias:
+        return np.zeros((n_feat, n_feat), dtype=X.dtype)
     return np.cov(X, rowvar=rowvar, bias=bias)
 
 
