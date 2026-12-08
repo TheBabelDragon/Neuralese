@@ -138,6 +138,28 @@ def check_matmul_compatible(
             False,
             f"matmul incompatible: {names[0]}{a.shape} @ {names[1]}{b.shape}",
         )
+    if a.dtype != b.dtype:
+        return ValidationResult(
+            False,
+            f"dtype mismatch: {names[0]}={a.dtype} vs {names[1]}={b.dtype}",
+        )
+    return ValidationResult(True)
+
+
+def check_tolerance(
+    value: float,
+    *,
+    name: str = "tol",
+    allow_zero: bool = True,
+) -> ValidationResult:
+    """Reject NaN, infinity, and negative tolerances."""
+    if not np.isfinite(value):
+        return ValidationResult(False, f"{name} must be finite, got {value}")
+    if value < 0 or (not allow_zero and value == 0):
+        return ValidationResult(
+            False,
+            f"{name} must be {'>=' if allow_zero else '>'} 0, got {value}",
+        )
     return ValidationResult(True)
 
 
