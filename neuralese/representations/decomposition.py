@@ -37,15 +37,24 @@ def estimate_rank(
     tol: Optional[float] = None,
     relative: bool = True,
 ) -> int:
-    """Numerical rank from singular values."""
+    """Numerical rank from singular values.
+
+    Rejects NaN, infinity, and negative tolerances.
+    """
+    from .validation import check_tolerance
+
     s = np.asarray(singular_values, dtype=np.float64).ravel()
     if s.size == 0:
         return 0
+    if not np.all(np.isfinite(s)):
+        raise RepresentationError("singular values must be finite")
     s = np.abs(s)
     if tol is None:
         tol = DEFAULT_RANK_TOL_REL * (float(s.max()) if s.max() > 0 else 1.0)
-    elif relative and s.max() > 0:
-        tol = tol * float(s.max())
+    else:
+        check_tolerance(float(tol), name="tol", allow_zero=True).raise_if_failed()
+        if relative and s.max() > 0:
+            tol = float(tol) * float(s.max())
     return int(np.sum(s > tol))
 
 
@@ -168,14 +177,22 @@ def pca(
             evr = np.zeros_like(eigvals)
 
         max_comp = min(n_samples, n_features, res.S.shape[0])
-        k = max_comp if n_components is None else min(n_components, max_comp)
-        if k < 0:
-            return DecompositionResult(ok=False, message=f"n_components must be >= 0, got {k}")
+        if n_components is not None and n_components < 0:
+            return DecompositionResult(
+                ok=False,
+                message=f"n_components must be >= 0, got {n_components}",
+            )
+        requested = max_comp if n_components is None else int(n_components)
+        k = min(requested, max_comp)
+        achieved_requested = n_components is None or requested <= max_comp
 
         components = res.Vt[:k, :].copy()
         return DecompositionResult(
             ok=True,
-            message="ok",
+            message="ok" if achieved_requested else (
+                f"requested n_components={requested} exceeds max feasible {max_comp}; "
+                f"returning {k}"
+            ),
             U=res.U[:, :k],
             S=res.S[:k],
             Vt=res.Vt[:k, :],
@@ -185,6 +202,9 @@ def pca(
             components=components,
             params={
                 "n_components": k,
+                "n_components_requested": requested,
+                "n_components_achieved": k,
+                "requested_achieved": achieved_requested,
                 "center": center,
                 "n_samples": n_samples,
                 "n_features": n_features,
